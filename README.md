@@ -106,7 +106,7 @@ These values are the results recorded for the Member 6 evaluation run. They are 
 - `predict.py`: prediction helper for a preprocessed input sequence using the project model.
 - `evaluate.py`: computes MAE, RMSE, R², and NASA score, and saves the evaluation metrics to a CSV file.
 - `app.py`: Streamlit demonstration interface for uploading a preprocessed `.npy` sequence and displaying its predicted RUL.
-- `Live Demo :[Open Streamlit App] (https://nasa-predictive-maintenance-rul-clhucnr8ejmkjnxxc9zdv9.streamlit.app/)
+- `Live Demo` :[Open Streamlit App] (https://nasa-predictive-maintenance-rul-clhucnr8ejmkjnxxc9zdv9.streamlit.app/)
 - `requirements.txt`: lists the Python packages required by the project.
 - `experiments/member6/`: stores Member 6 evaluation and analysis outputs, including the standalone evaluation CSV and other generated results where available.
 
