@@ -1,550 +1,396 @@
+"""Streamlit dashboard for the NASA C-MAPSS Remaining Useful Life (RUL) project.
+
+Run from the repository root:  streamlit run src/app.py
+
+Prediction logic lives in ``src/predict.py`` and is used unchanged; this file
+only handles presentation, upload and input validation.
+"""
+
 import html
 import io
 
 import numpy as np
+import pandas as pd
+
 import streamlit as st
 
-import predict
 from predict import predict_rul_from_sequence
+import predict as _predict  # read-only access to the model configuration
 
-REQUIRED_TIME_STEPS = 30
+# --------------------------------------------------------------------------
+# Constants
+# --------------------------------------------------------------------------
+REQUIRED_STEPS = 30   # time steps the model expects (unchanged requirement)
+RUL_CAP = 125         # RUL cap used for training targets (see README, section 4)
+
+NAVY = "#0B1F3A"
+NAVY_2 = "#12315C"
+BLUE = "#2F80ED"
+LIGHT_BLUE = "#DCEBFA"
+SKY = "#8EC1F5"
+WHITE = "#FFFFFF"
+
+# Model configuration is read from the objects predict.py already loaded
+# from models/member5/best_configuration.json (no extra file access here).
+CONFIG = getattr(_predict, "config", {}) or {}
+CFG_INNER = CONFIG.get("configuration", {}) or {}
+ALL_FEATURES = list(CONFIG.get("feature_cols", []))
+USED_FEATURES = list(CONFIG.get("features_used", []))
+
+# Evaluation figures recorded in the project README (section 5.3, Member 6 run).
+# They are static, documented values: this app does not recompute them.
+RECORDED_METRICS = [
+    ("MAE", "17.26", "cycles", "Lower is better"),
+    ("RMSE", "22.65", "cycles", "Lower is better"),
+    ("R²", "0.703", "", "Higher is better"),
+    ("NASA score", "1,690.68", "", "Lower is better"),
+]
 
 st.set_page_config(
-    page_title="NASA C-MAPSS | Predictive Maintenance",
-    page_icon="🛰️",
+    page_title="NASA RUL Predictor",
+    page_icon="✈️",
     layout="wide",
-    initial_sidebar_state="collapsed",
+    initial_sidebar_state="expanded",
 )
 
-CUSTOM_CSS = """
+# --------------------------------------------------------------------------
+# Styling
+# --------------------------------------------------------------------------
+CSS = f"""
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
 
-html, body, [class*="css"], [data-testid="stAppViewContainer"] {
-    font-family: 'Inter', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
-}
-[data-testid="stAppViewContainer"] {
-    background: #F3F6FB;
-}
-[data-testid="stHeader"] {
-    background: transparent;
-}
-footer {
-    visibility: hidden;
-}
-.block-container {
-    padding-top: 2rem;
-    padding-bottom: 3rem;
-    max-width: 1280px;
-}
+html, body, .stApp, [class*="css"] {{ font-family: 'Inter', 'Segoe UI', system-ui, sans-serif; }}
 
-/* ---------- Header ---------- */
-.nasa-header {
-    background: linear-gradient(135deg, #0B1F3A 0%, #13315C 55%, #1F5A99 100%);
-    border-radius: 18px;
-    padding: 28px 34px;
-    color: #FFFFFF;
-    box-shadow: 0 10px 30px rgba(11, 31, 58, 0.25);
-    margin-bottom: 14px;
-}
-.nasa-eyebrow {
-    font-size: 12px;
-    font-weight: 600;
-    letter-spacing: 0.14em;
-    text-transform: uppercase;
-    color: #9CC9F5;
-    margin-bottom: 6px;
-}
-.nasa-title {
-    font-size: 30px;
-    font-weight: 800;
-    line-height: 1.2;
-    margin: 0;
-    color: #FFFFFF;
-}
-.nasa-subtitle {
-    font-size: 15px;
-    line-height: 1.6;
-    color: #D6E6F7;
-    margin: 10px 0 0 0;
-    max-width: 780px;
-}
+.stApp {{
+    background: linear-gradient(180deg, #F3F8FE 0%, {WHITE} 60%);
+    color: {NAVY};
+}}
+.stApp :where(p, label, li, span, h1, h2, h3) {{ color: {NAVY}; }}
+[data-testid="stHeader"] {{ background: transparent; }}
+#MainMenu, footer {{ visibility: hidden; }}
+.block-container {{ padding-top: 1.6rem; padding-bottom: 2rem; max-width: 1250px; }}
 
-/* ---------- KPI cards ---------- */
-.kpi {
-    background: #FFFFFF;
-    border: 1px solid #E3EAF4;
-    border-radius: 16px;
-    padding: 20px 22px;
-    box-shadow: 0 4px 14px rgba(11, 31, 58, 0.06);
-    min-height: 150px;
-    position: relative;
-    overflow: hidden;
-    margin-bottom: 8px;
-}
-.kpi::before {
-    content: "";
-    position: absolute;
-    left: 0;
-    top: 0;
-    bottom: 0;
-    width: 5px;
-    background: var(--accent, #2E86DE);
-}
-.kpi-label {
-    font-size: 12px;
-    font-weight: 600;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: #5B6B82;
-    margin-bottom: 8px;
-}
-.kpi-value {
-    font-size: 28px;
-    font-weight: 700;
-    color: #0B1F3A;
-    line-height: 1.2;
-}
-.kpi-hero-value {
-    font-size: 56px;
-    font-weight: 800;
-    color: #0B1F3A;
-    line-height: 1.05;
-    letter-spacing: -0.02em;
-}
-.kpi-unit {
-    font-size: 18px;
-    font-weight: 600;
-    color: #2E86DE;
-    margin-left: 6px;
-}
-.kpi-sub {
-    font-size: 13px;
-    color: #6B7A90;
-    margin-top: 10px;
-    line-height: 1.5;
-}
-.kpi-row {
-    font-size: 13px;
-    color: #3B4A60;
-    padding: 5px 0;
-    border-bottom: 1px dashed #E3EAF4;
-    display: flex;
-    justify-content: space-between;
-    gap: 12px;
-}
-.kpi-row:last-child {
-    border-bottom: none;
-}
-.kpi-row span:last-child {
-    font-weight: 600;
-    color: #0B1F3A;
-    text-align: right;
-}
+/* ---------- Sidebar ---------- */
+[data-testid="stSidebar"] {{
+    background: linear-gradient(180deg, {NAVY} 0%, {NAVY_2} 100%);
+}}
+[data-testid="stSidebar"] * {{ color: #E8F1FC !important; }}
+.sb-title {{ font-size: 1.15rem; font-weight: 700; letter-spacing: .2px; margin-bottom: .2rem; }}
+.sb-sub {{ font-size: .8rem; opacity: .8; margin-bottom: 1rem; }}
+.sb-h {{ font-size: .72rem; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase;
+         color: {SKY} !important; margin: 1.2rem 0 .5rem; }}
+.sb-row {{ display:flex; justify-content:space-between; gap:.6rem; font-size:.84rem;
+           padding: .35rem 0; border-bottom: 1px solid rgba(255,255,255,.10); }}
+.sb-row span:first-child {{ opacity: .75; }}
+.sb-row span:last-child {{ font-weight: 600; text-align: right; }}
+.sb-step {{ font-size: .84rem; margin: .35rem 0; line-height: 1.35; }}
 
-/* ---------- Badges & alerts ---------- */
-.badge {
-    display: inline-block;
-    padding: 4px 11px;
-    border-radius: 999px;
-    font-size: 12px;
-    font-weight: 600;
-    margin-bottom: 4px;
-}
-.badge-ok    { background: #E6F7EE; color: #15803D; }
-.badge-warn  { background: #FEF3C7; color: #92400E; }
-.badge-err   { background: #FDE8E8; color: #B91C1C; }
-.badge-idle  { background: #E8EEF7; color: #3B5573; }
+/* ---------- Hero ---------- */
+.hero {{
+    background: linear-gradient(120deg, {NAVY} 0%, {NAVY_2} 55%, #1D4F91 100%);
+    border-radius: 18px; padding: 1.9rem 2.2rem; margin-bottom: 1.4rem;
+    box-shadow: 0 10px 30px rgba(11,31,58,.22); position: relative; overflow: hidden;
+}}
+.hero::after {{
+    content:""; position:absolute; right:-60px; top:-60px; width:240px; height:240px;
+    border-radius:50%; background: radial-gradient(circle, rgba(142,193,245,.35), transparent 70%);
+}}
+.hero .tag {{ display:inline-block; font-size:.72rem; font-weight:700; letter-spacing:1.4px;
+    text-transform:uppercase; color:{NAVY} !important; background:{SKY};
+    padding:.25rem .7rem; border-radius:999px; margin-bottom:.8rem; }}
+.hero h1 {{ color:{WHITE} !important; font-size:2.05rem; font-weight:800; margin:0 0 .35rem; padding:0 !important; line-height:1.2; }}
+.hero h1 *, .result * {{ color:inherit !important; }}
+.hero p {{ color:#CFE3F9 !important; font-size:1rem; margin:0; max-width: 760px; }}
 
-.alert {
-    border-radius: 12px;
-    padding: 12px 16px;
-    font-size: 14px;
-    line-height: 1.5;
-    margin: 12px 0;
-    border-left: 4px solid;
-}
-.alert-ok   { background: #ECFDF3; border-color: #16A34A; color: #14532D; }
-.alert-err  { background: #FEF2F2; border-color: #DC2626; color: #7F1D1D; }
-.alert-info { background: #EEF6FF; border-color: #2E86DE; color: #1E3A5F; }
+/* ---------- Metric cards ---------- */
+.mcard {{
+    background:{WHITE}; border:1px solid #D6E6F8; border-radius:14px;
+    padding:1rem 1.15rem; height:100%;
+    box-shadow:0 2px 10px rgba(47,128,237,.08); border-top:4px solid {BLUE};
+}}
+.mcard .lbl {{ font-size:.72rem; font-weight:700; letter-spacing:1px; text-transform:uppercase; color:#5B7699 !important; }}
+.mcard .val {{ font-size:1.7rem; font-weight:800; color:{NAVY} !important; line-height:1.15; margin:.25rem 0 .1rem; }}
+.mcard .val small {{ font-size:.85rem; font-weight:600; color:#5B7699 !important; margin-left:.25rem; }}
+.mcard .sub {{ font-size:.8rem; color:#5B7699 !important; }}
 
-/* ---------- Section titles ---------- */
-.section-title {
-    font-size: 18px;
-    font-weight: 700;
-    color: #0B1F3A;
-    margin: 0 0 4px 0;
-}
-.section-sub {
-    font-size: 13px;
-    color: #6B7A90;
-    margin: 0 0 14px 0;
-    line-height: 1.5;
-}
+/* ---------- Panels ---------- */
+.sec {{ display:flex; align-items:center; gap:.6rem; margin: .4rem 0 .7rem; }}
+.sec .num {{ background:{NAVY}; color:{WHITE} !important; width:1.7rem; height:1.7rem; border-radius:50%;
+    display:flex; align-items:center; justify-content:center; font-size:.85rem; font-weight:700; }}
+.sec .ttl {{ font-size:1.15rem; font-weight:700; color:{NAVY} !important; }}
+.hint {{ font-size:.88rem; color:#4A6485 !important; margin-bottom:.6rem; }}
 
-/* ---------- Upload area ---------- */
-[data-testid="stFileUploader"] section {
-    border: 2px dashed #7FB3E6;
-    background: #F5F9FF;
-    border-radius: 14px;
-    transition: all 0.2s ease;
-}
-[data-testid="stFileUploader"] section:hover {
-    border-color: #2E86DE;
-    background: #EAF3FF;
-}
+[data-testid="stFileUploader"] section, [data-testid="stFileUploaderDropzone"] {{
+    background:{WHITE} !important; border:2px dashed {SKY} !important; border-radius:14px !important;
+}}
+[data-testid="stFileUploader"] section *, [data-testid="stFileUploaderDropzone"] * {{ color:{NAVY} !important; }}
+[data-testid="stFileUploader"] button {{ background:{LIGHT_BLUE} !important; border:1px solid {SKY} !important; }}
 
-/* ---------- Buttons ---------- */
-.stButton > button {
-    background: linear-gradient(135deg, #0B1F3A 0%, #1F5A99 100%);
-    color: #FFFFFF;
-    border: none;
-    border-radius: 10px;
-    padding: 0.65rem 1.4rem;
-    font-weight: 600;
-    font-size: 15px;
-    width: 100%;
-    box-shadow: 0 4px 12px rgba(11, 31, 58, 0.2);
-    transition: transform 0.15s ease, box-shadow 0.15s ease;
-}
-.stButton > button:hover {
-    color: #FFFFFF;
-    transform: translateY(-1px);
-    box-shadow: 0 8px 18px rgba(11, 31, 58, 0.28);
-}
-.stButton > button:focus:not(:active) {
-    color: #FFFFFF;
-    border: none;
-}
+.stButton > button, [data-testid^="stBaseButton"] {{ border-radius:10px; font-weight:600; }}
+button[kind="primary"], [data-testid="stBaseButton-primary"] {{
+    background: linear-gradient(120deg, {BLUE}, #1D5FC4) !important; color:{WHITE} !important;
+    border:none !important; padding:.65rem 1.4rem !important; font-size:1rem !important;
+    box-shadow:0 6px 16px rgba(47,128,237,.35);
+}}
+button[kind="primary"] *, [data-testid="stBaseButton-primary"] * {{ color:{WHITE} !important; }}
 
-/* ---------- How it works ---------- */
-.step {
-    display: flex;
-    gap: 14px;
-    align-items: flex-start;
-    margin-bottom: 14px;
-}
-.step-num {
-    flex: 0 0 32px;
-    height: 32px;
-    border-radius: 50%;
-    background: #DCEBFA;
-    color: #0B1F3A;
-    font-weight: 700;
-    font-size: 14px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-}
-.step-title {
-    font-size: 14px;
-    font-weight: 700;
-    color: #0B1F3A;
-    margin-bottom: 2px;
-}
-.step-text {
-    font-size: 13px;
-    color: #5B6B82;
-    line-height: 1.5;
-}
+.chips {{ display:flex; flex-wrap:wrap; gap:.5rem; margin:.4rem 0 .9rem; }}
+.chip {{ background:{LIGHT_BLUE}; color:{NAVY} !important; border-radius:999px;
+    padding:.28rem .75rem; font-size:.8rem; font-weight:600; border:1px solid {SKY}; }}
+.chip.ok::before {{ content:"✓ "; color:#1B7F4B; font-weight:800; }}
+.chip.bad::before {{ content:"! "; color:#B42318; font-weight:800; }}
 
-.footer-note {
-    text-align: center;
-    font-size: 12px;
-    color: #8A97AB;
-    margin-top: 28px;
-}
+/* ---------- Result ---------- */
+.result {{
+    background: linear-gradient(135deg, {NAVY} 0%, {NAVY_2} 60%, #1D4F91 100%);
+    border-radius:18px; padding:1.6rem 1.8rem; box-shadow:0 12px 30px rgba(11,31,58,.25);
+}}
+.result .lbl {{ color:{SKY} !important; font-size:.78rem; font-weight:700; letter-spacing:1.4px; text-transform:uppercase; }}
+.result .big {{ color:{WHITE} !important; font-size:3.6rem; font-weight:800; line-height:1.05; margin:.3rem 0 .1rem; }}
+.result .big small {{ font-size:1.2rem; font-weight:600; color:#CFE3F9 !important; margin-left:.4rem; }}
+.result .note {{ color:#CFE3F9 !important; font-size:.85rem; margin-top:.9rem; }}
+.bar {{ background:rgba(255,255,255,.18); border-radius:999px; height:10px; margin-top:1.1rem; overflow:hidden; }}
+.bar > div {{ background:linear-gradient(90deg, {SKY}, {WHITE}); height:100%; border-radius:999px; }}
+.bar-lbl {{ display:flex; justify-content:space-between; color:#CFE3F9 !important; font-size:.72rem; margin-top:.35rem; }}
 
-/* ---------- Responsive ---------- */
-@media (max-width: 768px) {
-    .nasa-header { padding: 20px; }
-    .nasa-title { font-size: 22px; }
-    .kpi-hero-value { font-size: 42px; }
-    .kpi { min-height: auto; }
-}
+.empty {{
+    background:{WHITE}; border:2px dashed #BBD4F0; border-radius:18px; padding:2.2rem 1.5rem;
+    text-align:center; color:#4A6485 !important; min-height: 230px;
+    display:flex; flex-direction:column; justify-content:center; align-items:center;
+}}
+.empty .ic {{ font-size:2.2rem; margin-bottom:.4rem; }}
+.empty b {{ color:{NAVY} !important; font-size:1.05rem; }}
+
+[data-testid="stExpander"] {{ background:{WHITE}; border:1px solid #D6E6F8; border-radius:12px; }}
+[data-testid="stAlert"] {{ border-radius:12px; }}
+.foot {{ text-align:center; color:#6F87A6 !important; font-size:.8rem; margin-top:2rem; }}
 </style>
 """
-
-st.markdown(CUSTOM_CSS, unsafe_allow_html=True)
-
-
-def kpi_card(label, value_html, sub_html="", accent="#2E86DE", extra_html=""):
-    return f"""
-    <div class="kpi" style="--accent: {accent};">
-        <div class="kpi-label">{label}</div>
-        {value_html}
-        {extra_html}
-        <div class="kpi-sub">{sub_html}</div>
-    </div>
-    """
+st.markdown(CSS, unsafe_allow_html=True)
 
 
-def badge(text, kind):
-    return f'<span class="badge badge-{kind}">{html.escape(text)}</span>'
+# --------------------------------------------------------------------------
+# Small HTML helpers
+# --------------------------------------------------------------------------
+def esc(value):
+    return html.escape(str(value))
 
 
-def alert(text, kind):
-    return f'<div class="alert alert-{kind}">{html.escape(text)}</div>'
+def metric_card(label, value, unit="", sub=""):
+    unit_html = f"<small>{esc(unit)}</small>" if unit else ""
+    sub_html = f'<div class="sub">{esc(sub)}</div>' if sub else ""
+    return (
+        f'<div class="mcard"><div class="lbl">{esc(label)}</div>'
+        f'<div class="val">{esc(value)}{unit_html}</div>{sub_html}</div>'
+    )
 
 
-def validate_sequence(sequence):
-    """Same checks, in the same order, as the original app."""
-    if sequence.ndim not in (2, 3):
-        return "Expected a 2D or 3D sequence."
-    if sequence.shape[-2] != REQUIRED_TIME_STEPS:
-        return "Sequence must contain 30 time steps."
-    if sequence.ndim == 3 and sequence.shape[0] != 1:
-        return "Upload one sequence only."
-    return None
+def section(number, title):
+    st.markdown(
+        f'<div class="sec"><div class="num">{number}</div><div class="ttl">{esc(title)}</div></div>',
+        unsafe_allow_html=True,
+    )
 
 
-def model_summary():
-    """Read-only information from the already-loaded model and config."""
-    cfg = predict.config
-    model_cfg = cfg.get("configuration", {})
-    try:
-        params = f"{predict.model.count_params():,}"
-    except Exception:
-        params = "—"
-    return {
-        "architecture": str(cfg.get("architecture", "model")).upper(),
-        "layers": model_cfg.get("n_layers", "—"),
-        "units": f"{model_cfg.get('units_1', '—')} / {model_cfg.get('units_2', '—')}",
-        "window": model_cfg.get("window", REQUIRED_TIME_STEPS),
-        "features": len(cfg.get("features_used", [])),
-        "rul_scale": cfg.get("RUL_SCALE", "—"),
-        "params": params,
-    }
+def chips(items):
+    body = "".join(f'<span class="chip {kind}">{esc(text)}</span>' for text, kind in items)
+    st.markdown(f'<div class="chips">{body}</div>', unsafe_allow_html=True)
 
 
-if "prediction" not in st.session_state:
-    st.session_state.prediction = None
+# --------------------------------------------------------------------------
+# Sidebar
+# --------------------------------------------------------------------------
+architecture = str(CONFIG.get("architecture", "GRU")).upper()
+selected_seed = CONFIG.get("selected_seed", "—")
+n_features = len(USED_FEATURES) if USED_FEATURES else "—"
 
-info = model_summary()
+with st.sidebar:
+    st.markdown(
+        '<div class="sb-title">✈️ RUL Predictor</div>'
+        '<div class="sb-sub">Neural Networks project (AIE231)<br>Alamein International University</div>',
+        unsafe_allow_html=True,
+    )
 
-# ---------- Header ----------
+    st.markdown('<div class="sb-h">Deployed model</div>', unsafe_allow_html=True)
+    rows = [
+        ("Architecture", architecture),
+        ("Selected seed", selected_seed),
+        ("Recurrent layers", CFG_INNER.get("n_layers", "—")),
+        (
+            "Units",
+            f'{CFG_INNER.get("units_1", "—")} / {CFG_INNER.get("units_2", "—")}',
+        ),
+        ("Dropout", CFG_INNER.get("dropout", "—")),
+        ("Optimizer", str(CFG_INNER.get("optimizer", "—")).upper()),
+        ("Window", f"{REQUIRED_STEPS} cycles"),
+        ("Features", n_features),
+    ]
+    st.markdown(
+        "".join(
+            f'<div class="sb-row"><span>{esc(k)}</span><span>{esc(v)}</span></div>'
+            for k, v in rows
+        ),
+        unsafe_allow_html=True,
+    )
+
+    st.markdown('<div class="sb-h">How to use</div>', unsafe_allow_html=True)
+    st.markdown(
+        '<div class="sb-step">1. Upload one preprocessed <b>.npy</b> sequence.</div>'
+        f'<div class="sb-step">2. Check it has <b>{REQUIRED_STEPS} time steps</b>.</div>'
+        '<div class="sb-step">3. Click <b>Predict RUL</b>.</div>',
+        unsafe_allow_html=True,
+    )
+
+    st.markdown('<div class="sb-h">Input format</div>', unsafe_allow_html=True)
+    st.markdown(
+        f'<div class="sb-step">Shape <b>({REQUIRED_STEPS}, {n_features})</b> or '
+        f'<b>(1, {REQUIRED_STEPS}, {n_features})</b>, already scaled with the same '
+        "feature order used in training. This is not a raw CSV upload.</div>",
+        unsafe_allow_html=True,
+    )
+
+# --------------------------------------------------------------------------
+# Hero + overview cards
+# --------------------------------------------------------------------------
 st.markdown(
-    """
-    <div class="nasa-header">
-        <div class="nasa-eyebrow">AI Predictive Maintenance Dashboard</div>
-        <h1 class="nasa-title">NASA C-MAPSS | Predictive Maintenance System</h1>
-        <p class="nasa-subtitle">
-            Estimates how many operating cycles a turbofan engine has left before
-            failure, using a deep learning model trained on 30-cycle sensor windows
-            from the NASA C-MAPSS dataset.
-        </p>
-    </div>
-    """,
+    '<div class="hero"><span class="tag">Predictive maintenance</span>'
+    "<h1>NASA C-MAPSS · Remaining Useful Life Prediction</h1>"
+    "<p>Upload one preprocessed engine sequence and the deployed recurrent neural network "
+    "estimates how many operating cycles the turbofan engine has left before failure.</p></div>",
     unsafe_allow_html=True,
 )
 
-# Reserve the top card row; it is filled after the upload is processed.
-card_cols = st.columns([1.4, 1, 1], gap="medium")
+c1, c2, c3, c4 = st.columns(4)
+c1.markdown(metric_card("Model", architecture, "", f"Seed {selected_seed} (selected on validation)"), unsafe_allow_html=True)
+c2.markdown(metric_card("Input window", REQUIRED_STEPS, "time steps", "Consecutive engine cycles"), unsafe_allow_html=True)
+c3.markdown(metric_card("Features", n_features, "per step", "Operating settings, sensors, cycle"), unsafe_allow_html=True)
+c4.markdown(metric_card("Output", "RUL", "cycles", "Regression: cycles until failure"), unsafe_allow_html=True)
 
-# ---------- Upload + How it works ----------
-left, right = st.columns([3, 2], gap="large")
+st.write("")
+
+# --------------------------------------------------------------------------
+# Upload + prediction (logic identical to the original app)
+# --------------------------------------------------------------------------
+left, right = st.columns([1.1, 1], gap="large")
 
 sequence = None
-input_status = "awaiting"  # awaiting | valid | invalid
-input_message = ""
-uploaded_file = None
-prediction_error = None
+valid = False
+clicked = False
 
 with left:
-    with st.container(border=True):
-        st.markdown(
-            '<div class="section-title">Upload Engine Sequence</div>'
-            '<div class="section-sub">Drag and drop one preprocessed <b>.npy</b> file '
-            'containing a single sequence with <b>30 time steps</b>.</div>',
-            unsafe_allow_html=True,
-        )
+    section(1, "Upload sequence")
+    st.markdown(
+        f'<div class="hint">Upload one preprocessed sequence with {REQUIRED_STEPS} time steps (.npy).</div>',
+        unsafe_allow_html=True,
+    )
+    uploaded_file = st.file_uploader("Upload NPY file", type=["npy"], label_visibility="collapsed")
 
-        uploaded_file = st.file_uploader(
-            "Upload NPY file",
-            type=["npy"],
-            label_visibility="collapsed",
-        )
+    if uploaded_file is not None:
+        try:
+            sequence = np.load(
+                io.BytesIO(uploaded_file.getvalue()),
+                allow_pickle=False,
+            )
 
-        if uploaded_file is not None:
-            try:
-                sequence = np.load(
-                    io.BytesIO(uploaded_file.getvalue()),
-                    allow_pickle=False,
+            if sequence.ndim not in (2, 3):
+                st.error("Expected a 2D or 3D sequence.")
+
+            elif sequence.shape[-2] != REQUIRED_STEPS:
+                st.error("Sequence must contain 30 time steps.")
+
+            elif sequence.ndim == 3 and sequence.shape[0] != 1:
+                st.error("Upload one sequence only.")
+
+            else:
+                valid = True
+                feat_ok = (not USED_FEATURES) or sequence.shape[-1] == len(ALL_FEATURES)
+                chips(
+                    [
+                        (f"File: {uploaded_file.name}", ""),
+                        (f"Shape {tuple(sequence.shape)}", "ok"),
+                        (f"{sequence.shape[-2]} time steps", "ok"),
+                        (
+                            f"{sequence.shape[-1]} features",
+                            "ok" if feat_ok else "bad",
+                        ),
+                    ]
                 )
-                error = validate_sequence(sequence)
-                if error:
-                    input_status = "invalid"
-                    input_message = error
-                    sequence = None
-                else:
-                    input_status = "valid"
-            except Exception as e:
-                input_status = "invalid"
-                input_message = str(e)
-                sequence = None
+                if not feat_ok:
+                    st.warning(
+                        f"The model was configured with {len(ALL_FEATURES)} features per step; "
+                        f"this file has {sequence.shape[-1]}. Prediction may fail."
+                    )
+                clicked = st.button("Predict RUL", type="primary")
 
-        if input_status == "invalid":
-            st.markdown(alert(input_message, "err"), unsafe_allow_html=True)
-        elif input_status == "valid":
-            st.markdown(
-                alert("Sequence validated. Ready for prediction.", "ok"),
-                unsafe_allow_html=True,
-            )
-            if st.button("Predict RUL"):
-                try:
-                    prediction = predict_rul_from_sequence(sequence)
-                    st.session_state.prediction = {
-                        "file": uploaded_file.name,
-                        "value": float(prediction[0]),
-                    }
-                except Exception as e:
-                    st.session_state.prediction = None
-                    prediction_error = str(e)
-        else:
-            st.markdown(
-                alert("Upload a .npy file to begin.", "info"),
-                unsafe_allow_html=True,
-            )
-
-        if prediction_error:
-            st.markdown(alert(prediction_error, "err"), unsafe_allow_html=True)
+        except Exception as e:
+            st.error(str(e))
 
 with right:
-    with st.container(border=True):
+    section(2, "Prediction result")
+    if clicked:
+        try:
+            with st.spinner("Running the model..."):
+                prediction = predict_rul_from_sequence(sequence)
+            rul_value = float(prediction[0])
+            fill = max(0.0, min(rul_value / RUL_CAP, 1.0)) * 100
+            st.markdown(
+                '<div class="result"><div class="lbl">Predicted remaining useful life</div>'
+                f'<div class="big">{rul_value:.2f}<small>cycles</small></div>'
+                f'<div class="bar"><div style="width:{fill:.1f}%"></div></div>'
+                f'<div class="bar-lbl"><span>0</span><span>{RUL_CAP}-cycle training cap</span></div>'
+                '<div class="note">Estimated operating cycles left before failure. '
+                "Over-estimating life is the costlier error, so treat high values with care.</div></div>",
+                unsafe_allow_html=True,
+            )
+            st.success(f"Predicted RUL: {rul_value:.2f} cycles")
+        except Exception as e:
+            st.error(str(e))
+    else:
+        hint = (
+            "Click <b>Predict RUL</b> to run the model."
+            if valid
+            else "Upload a valid .npy sequence to enable prediction."
+        )
         st.markdown(
-            '<div class="section-title">How It Works</div>'
-            '<div class="section-sub">From raw sequence to remaining life estimate.</div>',
+            f'<div class="empty"><div class="ic">📈</div><b>Awaiting input</b><div>{hint}</div></div>',
             unsafe_allow_html=True,
         )
-        steps = [
-            (
-                "Upload the sequence",
-                "A preprocessed .npy array with 30 consecutive engine cycles.",
-            ),
-            (
-                "Validate the shape",
-                "The app checks dimensions and confirms exactly 30 time steps.",
-            ),
-            (
-                "Select features",
-                f"The {info['features']} sensor and operating features the model was trained on are kept.",
-            ),
-            (
-                "Run the neural network",
-                f"A {html.escape(info['architecture'])} network estimates normalised RUL.",
-            ),
-            (
-                "Rescale to cycles",
-                f"The output is multiplied by the RUL scale ({html.escape(str(info['rul_scale']))}) to give cycles.",
-            ),
-        ]
-        steps_html = "".join(
-            f"""
-            <div class="step">
-                <div class="step-num">{i}</div>
-                <div>
-                    <div class="step-title">{title}</div>
-                    <div class="step-text">{text}</div>
-                </div>
-            </div>
-            """
-            for i, (title, text) in enumerate(steps, start=1)
-        )
-        st.markdown(steps_html, unsafe_allow_html=True)
 
-# ---------- Dashboard cards ----------
-pred = st.session_state.prediction
-has_current_prediction = (
-    pred is not None
-    and uploaded_file is not None
-    and input_status == "valid"
-    and pred["file"] == uploaded_file.name
+# --------------------------------------------------------------------------
+# Uploaded data preview
+# --------------------------------------------------------------------------
+if valid:
+    st.write("")
+    with st.expander("Preview uploaded sequence", expanded=False):
+        flat = np.asarray(sequence).reshape(REQUIRED_STEPS, -1)
+        if ALL_FEATURES and flat.shape[1] == len(ALL_FEATURES):
+            columns = ALL_FEATURES
+        else:
+            columns = [f"feature_{i}" for i in range(flat.shape[1])]
+        preview = pd.DataFrame(flat, columns=columns)
+        preview.index = np.arange(1, REQUIRED_STEPS + 1)
+        preview.index.name = "time step"
+        st.caption("Values as uploaded (already preprocessed / scaled).")
+        st.line_chart(preview)
+        st.dataframe(preview)
+
+# --------------------------------------------------------------------------
+# Recorded evaluation (static, from README)
+# --------------------------------------------------------------------------
+st.write("")
+section(3, "Recorded model evaluation")
+st.markdown(
+    '<div class="hint">Final GRU (seed 2026), evaluation run recorded in the project README '
+    "(section 5.3, Member 6). These are documented values, not computed by this app.</div>",
+    unsafe_allow_html=True,
 )
-
-with card_cols[0]:
-    if has_current_prediction:
-        rul_value = f"{pred['value']:.2f}"
-        value_html = (
-            f'<div><span class="kpi-hero-value">{rul_value}</span>'
-            f'<span class="kpi-unit">cycles</span></div>'
-        )
-        sub = "Estimated number of operating cycles remaining before failure."
-        badge_html = badge("Prediction complete", "ok")
-    else:
-        value_html = (
-            '<div><span class="kpi-hero-value" style="color:#9AA8BC;">—</span>'
-            '<span class="kpi-unit" style="color:#9AA8BC;">cycles</span></div>'
-        )
-        sub = "Upload a sequence and click Predict RUL to see the estimate."
-        badge_html = badge("Awaiting prediction", "idle")
-    st.markdown(
-        kpi_card(
-            "Predicted Remaining Useful Life (RUL)",
-            value_html,
-            sub,
-            accent="#0B1F3A",
-            extra_html=f"<div style='margin-top:10px'>{badge_html}</div>",
-        ),
-        unsafe_allow_html=True,
-    )
-
-with card_cols[1]:
-    st.markdown(
-        kpi_card(
-            "Model Status",
-            f'<div class="kpi-value">Loaded and ready</div>'
-            f'<div style="margin-top:8px">{badge("Online", "ok")}</div>',
-            "",
-            accent="#2E86DE",
-            extra_html=f"""
-                <div style="margin-top:12px">
-                    <div class="kpi-row"><span>Architecture</span><span>{html.escape(info['architecture'])}</span></div>
-                    <div class="kpi-row"><span>Layers</span><span>{html.escape(str(info['layers']))}</span></div>
-                    <div class="kpi-row"><span>Units</span><span>{html.escape(info['units'])}</span></div>
-                    <div class="kpi-row"><span>Parameters</span><span>{html.escape(info['params'])}</span></div>
-                </div>
-            """,
-        ),
-        unsafe_allow_html=True,
-    )
-
-with card_cols[2]:
-    if input_status == "valid" and sequence is not None:
-        shape_text = html.escape(str(sequence.shape))
-        status_html = badge("Valid input", "ok")
-        rows = f"""
-            <div class="kpi-row"><span>Shape</span><span>{shape_text}</span></div>
-            <div class="kpi-row"><span>Time steps</span><span>{sequence.shape[-2]}</span></div>
-            <div class="kpi-row"><span>Features in file</span><span>{sequence.shape[-1]}</span></div>
-            <div class="kpi-row"><span>Data type</span><span>{html.escape(str(sequence.dtype))}</span></div>
-            <div class="kpi-row"><span>Model features</span><span>{info['features']}</span></div>
-        """
-        sub = ""
-    elif input_status == "invalid":
-        status_html = badge("Invalid input", "err")
-        rows = ""
-        sub = html.escape(input_message)
-    else:
-        status_html = badge("No input", "idle")
-        rows = f"""
-            <div class="kpi-row"><span>Required time steps</span><span>{REQUIRED_TIME_STEPS}</span></div>
-            <div class="kpi-row"><span>Model features</span><span>{info['features']}</span></div>
-            <div class="kpi-row"><span>Accepted format</span><span>.npy</span></div>
-        """
-        sub = ""
-    st.markdown(
-        kpi_card(
-            "Input Sequence Information",
-            f'<div style="margin-bottom:6px">{status_html}</div>',
-            sub,
-            accent="#7FB3E6",
-            extra_html=f'<div style="margin-top:8px">{rows}</div>',
-        ),
-        unsafe_allow_html=True,
-    )
+m_cols = st.columns(len(RECORDED_METRICS))
+for col, (name, value, unit, sub) in zip(m_cols, RECORDED_METRICS):
+    col.markdown(metric_card(name, value, unit, sub), unsafe_allow_html=True)
 
 st.markdown(
-    '<div class="footer-note">NASA C-MAPSS FD001 turbofan engine degradation dataset '
-    '· Neural Networks project · Alamein International University</div>',
+    '<div class="foot">NASA C-MAPSS FD001 · Neural Networks course project (AIE231) · '
+    "Alamein International University</div>",
     unsafe_allow_html=True,
 )
