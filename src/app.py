@@ -21,7 +21,6 @@ import predict as _predict  # read-only access to the model configuration
 # Constants
 # --------------------------------------------------------------------------
 REQUIRED_STEPS = 30   # time steps the model expects (unchanged requirement)
-RUL_CAP = 125         # RUL cap used for training targets (see README, section 4)
 
 NAVY = "#0B1F3A"
 NAVY_2 = "#12315C"
@@ -36,6 +35,7 @@ CONFIG = getattr(_predict, "config", {}) or {}
 CFG_INNER = CONFIG.get("configuration", {}) or {}
 ALL_FEATURES = list(CONFIG.get("feature_cols", []))
 USED_FEATURES = list(CONFIG.get("features_used", []))
+RUL_SCALE = float(CONFIG.get("RUL_SCALE", 332.0))
 
 # Evaluation figures recorded in the project README (section 5.3, Member 6 run).
 # They are static, documented values: this app does not recompute them.
@@ -333,12 +333,12 @@ with right:
             with st.spinner("Running the model..."):
                 prediction = predict_rul_from_sequence(sequence)
             rul_value = float(prediction[0])
-            fill = max(0.0, min(rul_value / RUL_CAP, 1.0)) * 100
+            fill = max(0.0, min(rul_value / RUL_SCALE, 1.0)) * 100
             st.markdown(
                 '<div class="result"><div class="lbl">Predicted remaining useful life</div>'
                 f'<div class="big">{rul_value:.2f}<small>cycles</small></div>'
                 f'<div class="bar"><div style="width:{fill:.1f}%"></div></div>'
-                f'<div class="bar-lbl"><span>0</span><span>{RUL_CAP}-cycle training cap</span></div>'
+                f'<div class="bar-lbl"><span>0</span><span>{RUL_SCALE:.0f}-cycle training scale</span></div>'
                 '<div class="note">Estimated operating cycles left before failure. '
                 "Over-estimating life is the costlier error, so treat high values with care.</div></div>",
                 unsafe_allow_html=True,
