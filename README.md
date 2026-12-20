@@ -43,7 +43,7 @@ Implemented in `src/data.py`, run from `notebooks/02_data_preprocessing.ipynb`.
 3. **Constant features removed:** decided on training engines only. Removed features: `setting3, s1, s5, s10, s16, s18, s19`. This leaves 18 input features.
 4. **Scaling:** `StandardScaler` fitted on training engines only, then applied to validation and test.
 5. **Windows:** sliding windows of 30 cycles over each engine. For the test set, only the last window of each engine is used.
-6. **Export:** prepared arrays are saved to `prepared_data.npz`.
+6. **Export:** there are two prepared-data files, and they are not interchangeable. `notebooks/prepared_data.npz` is written by notebook 02 and used only inside that notebook; its target is not capped. `artifacts/prepared_data.npz` is built by `src/data.py` (`prepare_dataset` then `save_dataset`) and is the file notebooks 03, 04 and 06 read; its target is capped at 125 cycles. Neither file is stored in git, and both are rebuilt from `data/`.
 7. **Validation protocol:** validation data is kept separate from training. The test set is used for final evaluation, not model selection.
 
 ## 5. Results
@@ -103,12 +103,13 @@ These values are the results recorded for the Member 6 evaluation run. They are 
 
 **Member 6 deliverables:**
 
-- `predict.py`: prediction helper for a preprocessed input sequence using the project model.
-- `evaluate.py`: computes MAE, RMSE, R², and NASA score, and saves the evaluation metrics to a CSV file.
-- `app.py`: Streamlit demonstration interface for uploading a preprocessed `.npy` sequence and displaying its predicted RUL.
+- `src/predict.py`: prediction helper for a preprocessed input sequence using the project model. Its paths are resolved from the file's location, so it works from any working directory.
+- `src/evaluate_deployment.py`: Member 6's standalone evaluation: MAE, RMSE, R², and NASA score, saved to a CSV file.
+- `src/evaluate.py`: the shared evaluation helpers (metrics, plots, worst-engine table) used by notebooks 03 and 04.
+- `src/app.py`: Streamlit demonstration interface for uploading a preprocessed `.npy` sequence and displaying its predicted RUL.
 - `Live Demo` :[Open Streamlit App] (https://nasa-predictive-maintenance-rul-clhucnr8ejmkjnxxc9zdv9.streamlit.app/)
 - `requirements.txt`: lists the Python packages required by the project.
-- `experiments/member6/`: stores Member 6 evaluation and analysis outputs, including the standalone evaluation CSV and other generated results where available.
+- `experiments/member6/`: stores Member 6 evaluation and analysis outputs. It is created when `notebooks/06_Evaluation_and_Deployment.ipynb` runs, so it is not in the repository until then.
 
 **Input note for the demo:** the Streamlit interface expects one sequence that has already been preprocessed using the same feature order and scaling as the model input. It is not a raw CSV upload interface. The application should be run in an environment where Streamlit and the project's model dependencies are installed.
 
@@ -130,7 +131,7 @@ pip install jupyterlab
 3. **Run the baselines.** Run all cells of `notebooks/BaselineModels.ipynb`.
 4. **Run the Neural Network notebooks.** Run `notebooks/03_model_a_simplernn.ipynb` and `notebooks/04_models_b_c_lstm_gru.ipynb`.
 5. **Run Member 5 experiments.** Run `notebooks/05_experiment_optimization.ipynb` from top to bottom.
-6. **Run Member 6 evaluation.** Run the Member 6 notebook cells in order after the required model, prepared data, and prediction arrays are available. The standalone `evaluate.py` script exposes the evaluation functions used to calculate the metrics.
+6. **Run Member 6 evaluation.** Run all cells of `notebooks/06_Evaluation_and_Deployment.ipynb`. It loads `artifacts/prepared_data.npz` and the final models in `models/member5/` itself, and rebuilds the prepared data if it is missing, so it runs from a fresh clone without running the other notebooks first. Member 6's evaluation functions are in `src/evaluate_deployment.py`.
 7. **Run the demo.** In an environment with the dependencies installed, launch the Streamlit app from the repository root with:
 
 ```bash
@@ -147,9 +148,12 @@ Adjust the app path in this command if `app.py` is stored in a different folder 
 ├── requirements.txt
 ├── .gitignore
 ├── src/
+│   ├── __init__.py
 │   ├── data.py
 │   ├── models.py
+│   ├── train.py
 │   ├── evaluate.py
+│   ├── evaluate_deployment.py
 │   ├── predict.py
 │   └── app.py
 ├── configs/
@@ -161,18 +165,21 @@ Adjust the app path in this command if `app.py` is stored in a different folder 
 │   ├── 03_model_a_simplernn.ipynb
 │   ├── 04_models_b_c_lstm_gru.ipynb
 │   ├── 05_experiment_optimization.ipynb
-│   └── Member6_Evaluation_and_Deployment.ipynb
+│   └── 06_Evaluation_and_Deployment.ipynb
 ├── experiments/
 │   ├── baseline_results.csv
-│   ├── experiment_log.csv
-│   └── member6/
+│   └── experiment_log.csv
 ├── models/
+│   └── member5/
+│       ├── best_configuration.json
+│       ├── final_model.keras
+│       └── final_gru_seed_{42,123,2026}.keras
 ├── report/
 └── data/
     └── download_data.py
 ```
 
-The tree above describes the intended organization. Keep only paths and files that are actually present in the repository, and adjust filenames if the uploaded Member 6 notebook or scripts use different names or locations.
+`artifacts/prepared_data.npz`, `experiments/member6/`, `experiments/runs/`, `evaluation_results/` and the trained baseline and Model A/B/C files are produced when the notebooks run, so they are not part of the repository. The files that are in the repository are the ones listed above.
 
 ## 8. Project status
 
@@ -182,7 +189,7 @@ The tree above describes the intended organization. Keep only paths and files th
 | 2. Baselines ready (EDA, leak-free preprocessing, two baselines) | Done |
 | 3. Neural Networks (3 architectures, initial curves) | Done |
 | 4. Tuning, ablations, three-seed final results | Done |
-| 5. Evaluation and deployment utilities (Member 6) | Implemented; demo execution should be verified in the target environment |
+| 5. Evaluation and deployment utilities (Member 6) | Done: the notebook runs from a fresh clone and the demo loads the saved model |
 | Final integration: repository, report, and slides | Done |
 
 ## 9. Team
