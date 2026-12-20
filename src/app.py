@@ -14,8 +14,12 @@ import pandas as pd
 
 import streamlit as st
 
-from predict import predict_rul_from_sequence
-import predict as _predict  # read-only access to the model configuration
+try:  # `streamlit run src/app.py` puts src/ on the import path
+    from predict import predict_rul_from_sequence
+    import predict as _predict  # read-only access to the model configuration
+except ImportError:  # imported as a package, e.g. from the repository root
+    from src.predict import predict_rul_from_sequence
+    import src.predict as _predict
 
 # --------------------------------------------------------------------------
 # Constants

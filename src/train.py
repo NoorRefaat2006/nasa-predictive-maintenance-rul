@@ -40,10 +40,16 @@ def train_model(model, X_train, y_train, X_val, y_val, train_cfg, seed=42,
     held-out validation engines (thousands of windows), not the 20 simulated
     cutoffs, so the stopping signal is stable. The cutoff set is only used to
     report model-selection metrics that are comparable with the test setup.
+
+    Seeding: the initial weights are fixed by building the model with the same
+    seed (`build_sequence_model(..., seed=seed)`), because seeding here would
+    come too late - the weights already exist by the time this is called.
+    `seed` is still set before `fit` so that the shuffle order, dropout and
+    every other random draw inside the training loop repeat for a given seed.
     """
     from tensorflow import keras
 
-    keras.utils.set_random_seed(seed)
+    keras.utils.set_random_seed(int(seed))
     callbacks = [keras.callbacks.EarlyStopping(
         monitor="val_loss", patience=int(train_cfg.get("patience", 10)),
         restore_best_weights=True, verbose=1)]
@@ -239,7 +245,7 @@ def run_experiment(arch, cfg=None, seed=None, max_epochs=None, verbose=2):
     rul_scale = float(data["y_train_seq"].max())
     model = build_sequence_model(arch, len(data["feature_cols"]),
                                  cfg["models"][arch], train_cfg,
-                                 data["window_size"])
+                                 data["window_size"], seed=seed)
     params = hand_param_table(model)
     history, seconds = train_model(
         model, data["X_train_seq"], data["y_train_seq"] / rul_scale,

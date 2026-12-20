@@ -75,15 +75,24 @@ def _recurrent_layer(arch, units, return_sequences, name):
     return classes[arch](units, return_sequences=return_sequences, name=name)
 
 
-def build_sequence_model(arch, n_features, model_cfg, train_cfg, window_size):
+def build_sequence_model(arch, n_features, model_cfg, train_cfg, window_size,
+                         seed=None):
     """Build a recurrent regressor from the config.
 
     Input (window_size, n_features) -> one or more recurrent layers (Dropout
     after each) -> Dense(relu) -> Dense(1, linear). Compiled with the loss and
     the optimizer from `train_cfg` (gradient-norm clipping included).
+
+    `seed` is set BEFORE any layer is built, so the initial weights of two
+    models built with the same seed are identical. Seeding after the model is
+    built (inside the training loop, for example) does not reproduce a run:
+    the weights are already random by then.
     """
     from tensorflow import keras
     from tensorflow.keras import layers
+
+    if seed is not None:
+        keras.utils.set_random_seed(int(seed))
 
     units = list(model_cfg["units"])
     dropout = float(model_cfg["dropout"])
