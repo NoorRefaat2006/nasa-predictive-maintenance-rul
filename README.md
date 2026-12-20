@@ -38,7 +38,7 @@ The raw data is **not stored in this repository**. See [How to run](#6-how-to-ru
 
 Implemented in `src/data.py`, run from `notebooks/02_data_preprocessing.ipynb`.
 
-1. **Target:** `RUL = last cycle of the engine - current cycle` for each training row, capped at 125 cycles. The cap is applied in `add_rul(cap=125)`.
+1. **Target:** The consolidated notebook uses the uncapped target, `RUL = last cycle of the engine - current cycle`; the capped-at-125 variant was used in the earlier per-member notebooks.
 2. **Split by engine:** 80 training engines / 20 validation engines (`GroupShuffleSplit`, seed 42). No engine appears in both sets.
 3. **Constant features removed:** decided on training engines only. Removed features: `setting3, s1, s5, s10, s16, s18, s19`. This leaves 18 input features.
 4. **Scaling:** `StandardScaler` fitted on training engines only, then applied to validation and test.
@@ -54,12 +54,14 @@ Implemented in `src/models.py` and `src/evaluate.py`, and run from the project n
 
 | Model | Test RMSE | Test MAE | Test R² | Test NASA score |
 |---|---:|---:|---:|---:|
-| Trivial (always predicts the mean training RUL, 80.81) | 41.89 | 36.14 | -0.016 | 19,106 |
-| Ridge Regression (alpha = 1000) | 17.32 | 14.22 | 0.826 | **441** |
-| Random Forest (100 trees) | 18.04 | 13.48 | 0.811 | 536 |
-| Model A, SimpleRNN (6,369 parameters) | 16.70 | 12.00 | 0.838 | 575 |
-| Model B, LSTM (34,209 parameters) | 17.40 | 12.46 | 0.825 | 477 |
-| Model C, GRU (26,081 parameters) | **16.36** | **11.87** | **0.845** | 464 |
+| Trivial (always predicts the mean training RUL, 94.75) | 45.791 | 36.616 | -0.214 | 73,243 |
+| Ridge Regression (alpha = 1000) | 26.108 | 22.420 | 0.605 | **3,199.7** |
+| Random Forest (100 trees) | 25.304 | 18.939 | 0.629 | 4,533.6 |
+| Model A, SimpleRNN (6,369 parameters) | 26.987 | 19.622 | 0.578 | 8,427 |
+| Model B, LSTM (34,209 parameters) | 26.205 | 18.851 | 0.602 | 7,240.3 |
+| Model C, GRU (26,081 parameters) | **25.139** | **18.477** | **0.634** | 3,373.1 |
+
+These are uncapped-target results (`RUL = last cycle minus current cycle`, scaled by the maximum training RUL of 332); an earlier run with the target capped at 125 cycles gave different values.
 
 The GRU is the best model in this comparison on RMSE, MAE and R². Ridge has the best NASA score. Both RMSE and NASA score are reported because they measure different aspects of prediction error.
 
