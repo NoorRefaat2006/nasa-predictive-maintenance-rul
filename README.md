@@ -142,6 +142,19 @@ streamlit run src/app.py
 
 Adjust the app path in this command if `app.py` is stored in a different folder in the repository.
 
+The dashboard opens with a list of four demo engines from `demo_inputs/`: one the model was trained on, two test engines it never saw, and one clear failure case. Picking one shows the predicted RUL, the true RUL and the error straight away. The model and the fitted scaler are both in the repository (`models/member5/final_model.keras` and `models/member5/preprocessing.joblib`), so starting the app trains nothing and fits nothing. The upload box under the list still accepts a raw `.csv` window or a prepared `.npy` / `.npz` sequence, and a file that carries no true RUL is reported as such instead of showing a number. The demo needs no data download and no notebook.
+
+Steps 1, 2 and 7 above were timed on a fresh copy of the repository (one CPU, warm pip cache; a laptop or a Colab session will differ):
+
+| Step | Time |
+|---|---:|
+| copy of the repository (no `data/`, no `artifacts/`) | 0 s |
+| `python -m venv .venv` | 2 s |
+| `pip install -r requirements.txt` | 47 s |
+| `python data/download_data.py` | 1 s |
+| `streamlit run src/app.py`, until the engine list is usable | 10 s |
+| picking an engine, until the prediction and the true RUL appear | 1 s |
+
 ## 7. Repository structure
 
 ```text
@@ -175,7 +188,14 @@ Adjust the app path in this command if `app.py` is stored in a different folder 
 │   └── member5/
 │       ├── best_configuration.json
 │       ├── final_model.keras
-│       └── final_gru_seed_{42,123,2026}.keras
+│       ├── final_gru_seed_{42,123,2026}.keras
+│       └── preprocessing.joblib
+├── demo_inputs/
+│   ├── README.md
+│   ├── catalog.csv
+│   ├── engine_{009,021,088}.csv
+│   ├── engine_train_003.csv
+│   └── make_demo_inputs.py
 ├── report/
 └── data/
     └── download_data.py
