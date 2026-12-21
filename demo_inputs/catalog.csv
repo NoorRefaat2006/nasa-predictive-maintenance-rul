@@ -1,0 +1,5 @@
+file,label,type,true_rul,source,note
+engine_train_003.csv,Seen in training · engine 3,Seen in training,60.0,"PM_train.csv: engine 3 runs to failure at cycle 179; this window ends at cycle 119, so 60 cycles were left",Engine 3 is one of the 80 training engines; this window ends 60 cycles before it failed.
+engine_021.csv,Not seen · test engine 21,Not seen (test),57.0,"PM_truth.csv (RUL_FD001.txt), test engine 21",Test engine 21: held out of training and used only for evaluation.
+engine_088.csv,Not seen · test engine 88,Not seen (test),115.0,"PM_truth.csv (RUL_FD001.txt), test engine 88",Test engine 88: held out of training and used only for evaluation.
+engine_009.csv,Failure case · test engine 9,Failure case,111.0,"PM_truth.csv (RUL_FD001.txt), test engine 9",Test engine 9: the case the demo shows as a wrong prediction.
