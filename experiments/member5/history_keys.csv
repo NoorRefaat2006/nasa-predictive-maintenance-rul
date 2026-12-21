@@ -1,0 +1,82 @@
+history_key
+cell:lstm|s42
+cell:lstm|s123
+cell:gru|s42
+cell:gru|s123
+learning_rate:0.0003|s42
+learning_rate:0.0003|s123
+learning_rate:0.001|s42
+learning_rate:0.001|s123
+learning_rate:0.003|s42
+learning_rate:0.003|s123
+batch_size:128|s42
+batch_size:128|s123
+batch_size:256|s42
+batch_size:256|s123
+batch_size:512|s42
+batch_size:512|s123
+optimizer:sgd|s42
+optimizer:sgd|s123
+optimizer:sgd_momentum|s42
+optimizer:sgd_momentum|s123
+optimizer:rmsprop|s42
+optimizer:rmsprop|s123
+optimizer:adam|s42
+optimizer:adam|s123
+width:32/16|s42
+width:32/16|s123
+width:64/32|s42
+width:64/32|s123
+width:128/64|s42
+width:128/64|s123
+optimizer_lr:sgd:0.0001|s42
+optimizer_lr:sgd:0.0001|s123
+optimizer_lr:sgd:0.0003|s42
+optimizer_lr:sgd:0.0003|s123
+optimizer_lr:sgd:0.001|s42
+optimizer_lr:sgd:0.001|s123
+optimizer_lr:sgd:0.003|s42
+optimizer_lr:sgd:0.003|s123
+optimizer_lr:sgd_momentum:0.0001|s42
+optimizer_lr:sgd_momentum:0.0001|s123
+optimizer_lr:sgd_momentum:0.0003|s42
+optimizer_lr:sgd_momentum:0.0003|s123
+optimizer_lr:sgd_momentum:0.001|s42
+optimizer_lr:sgd_momentum:0.001|s123
+optimizer_lr:sgd_momentum:0.003|s42
+optimizer_lr:sgd_momentum:0.003|s123
+optimizer_lr:rmsprop:0.0001|s42
+optimizer_lr:rmsprop:0.0001|s123
+optimizer_lr:rmsprop:0.0003|s42
+optimizer_lr:rmsprop:0.0003|s123
+optimizer_lr:rmsprop:0.001|s42
+optimizer_lr:rmsprop:0.001|s123
+optimizer_lr:rmsprop:0.003|s42
+optimizer_lr:rmsprop:0.003|s123
+optimizer_lr:adam:0.0001|s42
+optimizer_lr:adam:0.0001|s123
+optimizer_lr:adam:0.0003|s42
+optimizer_lr:adam:0.0003|s123
+optimizer_lr:adam:0.001|s42
+optimizer_lr:adam:0.001|s123
+optimizer_lr:adam:0.003|s42
+optimizer_lr:adam:0.003|s123
+reference|s42
+reference|s123
+combined|s42
+combined|s123
+ablation:reference|s42
+ablation:reference|s123
+ablation:Without Dropout|s42
+ablation:Without Dropout|s123
+ablation:Without gradient clipping|s42
+ablation:Without gradient clipping|s123
+ablation:One recurrent layer (depth)|s42
+ablation:One recurrent layer (depth)|s123
+ablation:Without Early Stopping|s42
+ablation:Without Early Stopping|s123
+ablation:Without cycle feature (bonus)|s42
+ablation:Without cycle feature (bonus)|s123
+final|s42
+final|s123
+final|s2026
